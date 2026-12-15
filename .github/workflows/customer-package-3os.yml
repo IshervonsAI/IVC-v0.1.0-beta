@@ -1,0 +1,158 @@
+name: Customer package, three systems
+
+# Tests the published customer package the way a customer gets it, one system
+# after another: Linux first, then Windows, then macOS. A system is tested only
+# after the one before it passed, so a fault is fixed and released before the
+# next system is tried. Each system installs the release, starts IVC, checks
+# the screens and services a customer uses, and records a result. The last
+# job turns the results into a production-readiness percentage.
+# No usage charge on a public repository (GitHub-hosted runners).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IVC_REPO: ${{ github.repository }}
+  IVC_FORCE_PRIVATE_TOOLS: "1"
+  IVC_DOWNLOAD_ONLY: "1"
+  IVC_INSTALL_LOCAL_MODEL: "no"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Install
+        shell: bash
+        run: |
+          set -o pipefail
+          curl -fsSL "https://raw.githubusercontent.com/$IVC_REPO/main/install.sh" | bash
+      - name: Start IVC and check what a customer uses
+        shell: bash
+        run: |
+          IVC="$HOME/.IshervonsAI/ivc/bin/ivc"
+          "$IVC" serve -port 8790 > serve.log 2>&1 &
+          for i in $(seq 1 90); do curl -fs http://127.0.0.1:8790/api/health >/dev/null && break; sleep 2; done
+          python3 - <<'PY'
+          import json, urllib.request
+          base = "http://127.0.0.1:8790"
+          checks = ["/api/health", "/", "/mission", "/workspace", "/office", "/agents", "/api/devgates",
+                    "/api/oversight", "/api/offline-models", "/api/memory", "/api/zerocost/catalog", "/api/engines"]
+          res = []
+          for c in checks:
+              try:
+                  with urllib.request.urlopen(base + c, timeout=30) as r:
+                      res.append({"check": c, "ok": r.status == 200, "status": r.status})
+              except Exception as e:
+                  res.append({"check": c, "ok": False, "error": str(e)[:200]})
+          json.dump({"os": "linux", "results": res}, open("result-linux.json", "w"), indent=1)
+          bad = [r for r in res if not r["ok"]]
+          print(json.dumps(res, indent=1))
+          raise SystemExit(1 if bad else 0)
+          PY
+          "$IVC" check -port 8790 || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: result-linux, path: "result-linux.json\nserve.log" }
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Install
+        shell: powershell
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol='Tls12'; iex (irm "https://raw.githubusercontent.com/$env:IVC_REPO/main/install.ps1")
+      - name: Start IVC and check what a customer uses
+        shell: powershell
+        run: |
+          $ivc = "$env:USERPROFILE\.IshervonsAI\ivc\bin\ivc.exe"
+          Start-Process -FilePath $ivc -ArgumentList "serve","-port","8790" -RedirectStandardOutput serve.log -RedirectStandardError serve.err -NoNewWindow
+          for ($i=0; $i -lt 90; $i++) { try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8790/api/health | Out-Null; break } catch { Start-Sleep 2 } }
+          $checks = "/api/health","/","/mission","/workspace","/office","/agents","/api/devgates","/api/oversight","/api/offline-models","/api/memory","/api/zerocost/catalog","/api/engines"
+          $res = @()
+          foreach ($c in $checks) {
+            try { $r = Invoke-WebRequest -UseBasicParsing ("http://127.0.0.1:8790" + $c) -TimeoutSec 30; $res += @{check=$c; ok=($r.StatusCode -eq 200); status=$r.StatusCode} }
+            catch { $res += @{check=$c; ok=$false; error=("" + $_.Exception.Message)} }
+          }
+          @{os="windows"; results=$res} | ConvertTo-Json -Depth 4 | Set-Content result-windows.json
+          Get-Content result-windows.json
+          if ($res | Where-Object { -not $_.ok }) { exit 1 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: result-windows, path: "result-windows.json\nserve.log\nserve.err" }
+
+  macos:
+    needs: windows
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Install
+        shell: bash
+        run: |
+          set -o pipefail
+          curl -fsSL "https://raw.githubusercontent.com/$IVC_REPO/main/install.sh" | bash
+      - name: Start IVC and check what a customer uses
+        shell: bash
+        run: |
+          IVC="$HOME/.IshervonsAI/ivc/bin/ivc"
+          "$IVC" serve -port 8790 > serve.log 2>&1 &
+          for i in $(seq 1 90); do curl -fs http://127.0.0.1:8790/api/health >/dev/null && break; sleep 2; done
+          python3 - <<'PY'
+          import json, urllib.request
+          base = "http://127.0.0.1:8790"
+          checks = ["/api/health", "/", "/mission", "/workspace", "/office", "/agents", "/api/devgates",
+                    "/api/oversight", "/api/offline-models", "/api/memory", "/api/zerocost/catalog", "/api/engines"]
+          res = []
+          for c in checks:
+              try:
+                  with urllib.request.urlopen(base + c, timeout=30) as r:
+                      res.append({"check": c, "ok": r.status == 200, "status": r.status})
+              except Exception as e:
+                  res.append({"check": c, "ok": False, "error": str(e)[:200]})
+          json.dump({"os": "macos", "results": res}, open("result-macos.json", "w"), indent=1)
+          print(json.dumps(res, indent=1))
+          raise SystemExit(1 if [r for r in res if not r["ok"]] else 0)
+          PY
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: result-macos, path: "result-macos.json\nserve.log" }
+
+  readiness:
+    needs: [linux, windows, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "result-*", merge-multiple: true }
+      - name: Production readiness
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, glob
+          total = passed = 0
+          rows = []
+          for osname in ["linux", "windows", "macos"]:
+              f = glob.glob(f"result-{osname}.json")
+              if not f:
+                  rows.append(f"| {osname} | not tested (an earlier system failed) | 0 / 12 |")
+                  total += 12
+                  continue
+              d = json.load(open(f[0], encoding="utf-8-sig"))
+              rs = d["results"]
+              ok = sum(1 for r in rs if r.get("ok"))
+              total += len(rs); passed += ok
+              failed = ", ".join(r["check"] for r in rs if not r.get("ok")) or "none"
+              rows.append(f"| {osname} | failed: {failed} | {ok} / {len(rs)} |")
+          pct = round(100 * passed / total) if total else 0
+          print(f"## Production readiness: {pct}%\n")
+          print("| System | Result | Checks passed |\n|---|---|---|")
+          print("\n".join(rows))
+          print("\nA system is tested only after the one before it passed. Fix, release and run again until all three reach 100%.")
+          PY
+          cat "$GITHUB_STEP_SUMMARY"

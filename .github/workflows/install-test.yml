@@ -1,0 +1,58 @@
+name: Install test
+
+# Installs the published release on real Windows, macOS and Linux machines,
+# exactly as a user would, with every tool provisioned privately (the
+# runners' own Git/Node.js/Python are ignored). No usage charge on a public repository.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"   # weekly, catches a broken download site early
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-13, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      IVC_REPO: ${{ github.repository }}
+      IVC_FORCE_PRIVATE_TOOLS: "1"
+      IVC_DOWNLOAD_ONLY: "1"
+    steps:
+      - name: Install (Mac / Linux) - the published one-line command
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -o pipefail
+          curl -fsSL "https://raw.githubusercontent.com/$IVC_REPO/main/install.sh" | bash
+          ~/.IshervonsAI/ivc/bin/ivc version
+          ls ~/.IshervonsAI/ivc/runtime
+      - name: Install (Windows) - the published one-line command
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol='Tls12'; iex (irm "https://raw.githubusercontent.com/$env:IVC_REPO/main/install.ps1")
+          & "$env:USERPROFILE\.IshervonsAI\ivc\bin\ivc.exe" version
+          Get-ChildItem "$env:USERPROFILE\.IshervonsAI\ivc\runtime"
+          & "$env:USERPROFILE\.IshervonsAI\ivc\runtime\git\bin\bash.exe" -lc "echo portable Git Bash works"
+      - name: Forged release is refused
+        if: runner.os == 'Linux' && matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          mkdir fake && cd fake
+          curl -fsSL "https://github.com/$IVC_REPO/releases/latest/download/SHA256SUMS" -o SHA256SUMS
+          curl -fsSL "https://github.com/$IVC_REPO/releases/latest/download/SHA256SUMS.sig" -o SHA256SUMS.sig
+          echo "0000000000000000000000000000000000000000000000000000000000000000  forged" >> SHA256SUMS
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 2
+          curl -fsSL "https://raw.githubusercontent.com/$IVC_REPO/main/install.sh" | HOME=$PWD/h IVC_DOWNLOAD_BASE=http://127.0.0.1:8765 bash > out.txt 2>&1 || true
+          cat out.txt
+          grep -q "signature is NOT valid" out.txt || { echo "a forged release was not refused by its signature"; exit 1; }
+          echo "forged release refused, as it must be"

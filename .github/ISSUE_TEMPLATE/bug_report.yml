@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Please run `ivc check` first (Windows: double-click **Check IshervonsAI** on the Desktop) and attach the report it names. It contains no keys or passwords. **Never paste keys, passwords or personal data here: this page is public.**
+  - type: input
+    id: version
+    attributes:
+      label: IVC version (`ivc version`)
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options: [Windows 11, Windows 10, macOS (Apple Silicon), macOS (Intel), Linux desktop, Linux server / VPS, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+  - type: textarea
+    id: check
+    attributes:
+      label: The `ivc check` report (or drag the file here)

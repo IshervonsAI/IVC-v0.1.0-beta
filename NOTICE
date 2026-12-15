@@ -1,0 +1,31 @@
+IshervonsAI VC
+Copyright (c) IshervonsAI. All rights reserved.
+
+This product is proprietary software. It is licensed, not sold, under the
+terms in LICENSE and any written licence agreement between IshervonsAI and
+the customer. It is NOT open source.
+
+TRADEMARKS
+"IshervonsAI" and "IshervonsAI VC" are trademarks of IshervonsAI.
+
+OTHER COMPANIES' BRAND NAMES AND LOGOS
+Brand names and logos of other companies (for example the e-mail, chat, payment, storage and
+business-software products IVC can connect to) are registered trademarks or trademarks of their
+respective owners. IVC shows them only to identify the products that can be connected, in the same way
+integration directories do. Their use does not mean that any of those companies has reviewed, sponsored,
+approved or endorsed IVC or is a partner of IshervonsAI. Each logo is fetched once from the address its
+publisher supplies and kept on your computer; if it cannot be loaded, IVC shows a letter instead.
+
+BUNDLED THIRD-PARTY CODE
+The web interface compiled into the platform binary includes:
+  react 19.3.0      MIT License  Copyright (c) Meta Platforms, Inc. and affiliates.
+  react-dom 19.3.0  MIT License  Copyright (c) Meta Platforms, Inc. and affiliates.
+  scheduler 0.28.0  MIT License  Copyright (c) Meta Platforms, Inc. and affiliates.
+The Go code uses only the Go standard library (BSD-3-Clause, The Go Authors).
+These licences allow use in proprietary products provided this notice is kept.
+
+SOFTWARE INSTALLED AT RUNTIME
+The installer downloads other tools from their own publishers (npm, PyPI,
+GitHub, Docker Hub). They are not part of this product or of its release
+files, and each is governed by its own licence and terms. See
+THIRD_PARTY.md (supplied with this notice).
